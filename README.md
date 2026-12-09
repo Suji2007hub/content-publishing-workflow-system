@@ -1,34 +1,104 @@
-Content Publishing Workflow System
-A full-stack application for managing the process of creating, reviewing, and publishing content. Authors can create and submit content, while editors can review submissions and publish or reject them.
-Roles
-- AUTHOR: Register, log in, create content, submit it for review, and track its status.
-- EDITOR: Register, log in, review submitted content, and publish or reject it.
-Workflow
-DRAFT → SUBMITTED → PUBLISHED or REJECTED
-Key Requirement
-Published content cannot be edited. The backend checks the content's stored status and rejects any edit attempt after publication.
-Main Features
-- JWT-based authentication.
-- Role-based access for AUTHORS and EDITORS.
-- Database-backed content storage and status updates.
-- Author content view and editor review view.
-Tech Stack
-- Frontend: [Add the frontend technology used]
-- Backend: Node.js and Express.js
-- Database: MongoDB
-- Authentication: JWT
-Update the stack above to match the technologies used in the final implementation.
+# Content Publishing Workflow System
 
-Database Collections
-- users – stores AUTHOR and EDITOR accounts.
-- contents – stores content, author details, status, and review information.
-- audit_logs – optional collection for recording important actions, if implemented.
-Running Locally
-1. Clone this repository.
-2. Install the frontend and backend dependencies.
-3. Add the required environment variables in a .env file, including the database connection string and JWT secret.
-4. Start the backend and frontend using the commands defined in their respective package.json files.
-Project Links
-- GitHub: [Add repository URL]
-- Live Frontend: [Add deployment URL]
-- Live Backend: [Add deployment URL]
+A full-stack editorial workflow for authors to write and submit content and editors to publish or reject submissions. Account and content data persist in MongoDB Atlas. The API uses JWT authentication and role-based authorization; published content is immutable through the API.
+
+## Tech stack
+
+- Frontend: React, Vite, CSS
+- Backend: Node.js, Express
+- Database: MongoDB Atlas, accessed with Mongoose
+- Authentication: JWT and bcrypt password hashing
+
+## Project structure
+
+```text
+backend/
+  config/       MongoDB Atlas connection
+  controllers/  HTTP request handlers
+  middleware/   JWT, role checks, and error responses
+  models/       Mongoose user and content schemas
+  routes/       Authentication and content API routes
+  services/     User registration and login logic
+  test/         Workflow regression tests
+frontend/
+  src/          React application and styles
+```
+
+Controllers translate HTTP requests into service/database operations. Middleware handles cross-cutting request checks, while Mongoose models define the persisted data.
+
+## Roles and workflow
+
+- **AUTHOR** registers/logs in, creates drafts, edits drafts or rejected work, submits content, and views own content and its status.
+- **EDITOR** registers/logs in, reviews submitted content, publishes it, or rejects it with a reason.
+- Content moves through `DRAFT → SUBMITTED → PUBLISHED` or `DRAFT → SUBMITTED → REJECTED`. Rejected work can be edited and submitted again.
+- A published record cannot be edited, re-submitted, or reviewed again. The API only updates drafts/rejected content on author edits and only updates submitted content on editor decisions.
+
+## MongoDB collections
+
+The application uses two collections:
+
+- **`users`** stores account name, unique lowercase email, password hash, role, last-login time, and timestamps.
+- **`contents`** stores title, body, author reference, status, submitted/published times, timestamps, and an embedded review containing the outcome, editor, reason, and review time.
+
+The ER design marks `audit_logs` as optional. It is not currently created; required review data is persisted inside each content document. Indexes support author history and the editor submission queue.
+
+## API endpoints
+
+All `/api/contents` endpoints require `Authorization: Bearer <JWT>`.
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| POST | `/api/auth/register` | Public | Register with `name`, `email`, `password`, `role` |
+| POST | `/api/auth/login` | Public | Log in with `email`, `password` |
+| GET | `/health` | Public | Backend health check |
+| POST | `/api/contents` | AUTHOR | Create a draft with `title` and `body` |
+| GET | `/api/contents/mine` | AUTHOR | List the signed-in author's content |
+| PATCH | `/api/contents/:id` | AUTHOR | Edit a draft or rejected item |
+| POST | `/api/contents/:id/submit` | AUTHOR | Submit a draft/rejected item for review |
+| GET | `/api/contents/submissions` | EDITOR | List submitted content |
+| POST | `/api/contents/:id/review` | EDITOR | Publish (`outcome: "PUBLISHED"`) or reject (`outcome: "REJECTED"`, with `reason`) |
+
+Unauthorized requests receive `401`, role violations receive `403`, and invalid workflow transitions (including published edits) receive `409`.
+
+## Run locally with Atlas
+
+Requirements: Node.js 20.19+ and a MongoDB Atlas cluster. The web server may run locally during development, but the database connection must use Atlas; the backend rejects non-Atlas connection strings.
+
+1. Configure the backend:
+
+   ```powershell
+   cd backend
+   Copy-Item .env.example .env
+   ```
+
+   Create an Atlas database user, allow your development IP address in Atlas Network Access, and set `MONGO_URI` to the cluster's `mongodb+srv://` connection string. Set `JWT_SECRET` to a random secret of at least 32 characters. Keep `.env` private and never commit it.
+
+2. Install and start the backend:
+
+   ```powershell
+   npm install
+   npm run dev
+   ```
+
+   The API starts at `http://localhost:3000` after a successful Atlas connection.
+
+3. In another terminal, configure and start the frontend:
+
+   ```powershell
+   cd frontend
+   Copy-Item .env.example .env
+   npm install
+   npm run dev
+   ```
+
+   Open the Vite URL shown in the terminal (typically `http://localhost:5173`).
+
+4. Run backend tests with `cd backend; npm test`. Build the frontend with `cd frontend; npm run build`.
+
+## Deployment
+
+Set `MONGO_URI`, `JWT_SECRET`, `PORT` (if required by the hosting provider), and `CORS_ORIGIN` in the backend deployment environment. Set `VITE_API_URL` to the deployed backend URL when building the frontend.
+
+- GitHub: https://github.com/Suji2007hub/content-publishing-workflow-system
+- Live frontend: Not deployed yet.
+- Live backend: Not deployed yet.
