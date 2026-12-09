@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 const sessionKey = 'editorial-desk-session';
@@ -19,10 +19,10 @@ async function request(path, { token, ...options } = {}) {
   return data;
 }
 
-function AuthScreen({ onLogin }) {
+function AuthScreen({ onLogin, initialError }) {
   const [registering, setRegistering] = useState(false);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'AUTHOR' });
-  const [error, setError] = useState('');
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'AUTHOR', editorInviteCode: '' });
+  const [error, setError] = useState(initialError || '');
   const [busy, setBusy] = useState(false);
 
   function update(event) {
@@ -36,7 +36,7 @@ function AuthScreen({ onLogin }) {
     try {
       const { token, user } = await request(`/api/auth/${registering ? 'register' : 'login'}`, {
         method: 'POST',
-        body: JSON.stringify(form),
+        body: JSON.stringify(registering ? form : { email: form.email, password: form.password }),
       });
       onLogin({ token, user });
     } catch (requestError) {
@@ -51,17 +51,17 @@ function AuthScreen({ onLogin }) {
       <section className="auth-aside">
         <div className="brand-mark">ED<span>.</span></div>
         <div>
-          <p className="eyebrow">THE EDITORIAL WORKFLOW</p>
-          <h1>Good stories<br />deserve a great process.</h1>
-          <p className="aside-copy">A thoughtful space for writers and editors to bring work from first draft to final publication.</p>
+          <p className="eyebrow">EDITORIAL WORKFLOW / FSD-28</p>
+          <h1>From first draft<br />to final decision.</h1>
+          <p className="aside-copy">One shared desk for writing, review, and publication. Your work and its status stay in sync.</p>
         </div>
-        <p className="aside-foot">WRITE WITH INTENTION · PUBLISH WITH CONFIDENCE</p>
+        <p className="aside-foot">AUTHOR DRAFTS · EDITOR REVIEW · PUBLISHED RECORDS</p>
       </section>
       <section className="auth-panel">
         <div className="auth-form-wrap">
-          <p className="eyebrow">{registering ? 'JOIN THE DESK' : 'WELCOME BACK'}</p>
-          <h2>{registering ? 'Create your account' : 'Sign in to your desk'}</h2>
-          <p className="muted">{registering ? 'Choose your role to get started.' : 'Your next great piece is waiting.'}</p>
+          <p className="eyebrow">{registering ? 'ACCOUNT SETUP' : 'SECURE SIGN IN'}</p>
+          <h2>{registering ? 'Create an account' : 'Open your workspace'}</h2>
+          <p className="muted">{registering ? 'Choose the role that matches your work.' : 'Sign in to continue to your editorial workspace.'}</p>
           <form onSubmit={submit} className="stack-form">
             {registering && (
               <>
@@ -72,6 +72,18 @@ function AuthScreen({ onLogin }) {
                     <option value="EDITOR">Editor</option>
                   </select>
                 </label>
+                {form.role === 'EDITOR' && (
+                  <label>Editor invitation code
+                    <input
+                      name="editorInviteCode"
+                      type="password"
+                      autoComplete="off"
+                      value={form.editorInviteCode}
+                      onChange={update}
+                      required
+                    />
+                  </label>
+                )}
               </>
             )}
             <label>Email address<input name="email" type="email" autoComplete="email" value={form.email} onChange={update} required /></label>
@@ -81,7 +93,7 @@ function AuthScreen({ onLogin }) {
           </form>
           <p className="switch-auth">
             {registering ? 'Already have an account?' : 'New to the desk?'}{' '}
-            <button className="text-button" onClick={() => { setRegistering(!registering); setError(''); }}> {registering ? 'Sign in' : 'Create an account'}</button>
+            <button className="text-button" onClick={() => { setRegistering(!registering); setError(''); setForm({ ...form, editorInviteCode: '' }); }}> {registering ? 'Sign in' : 'Create an account'}</button>
           </p>
         </div>
       </section>
@@ -171,6 +183,14 @@ function AuthorDashboard({ session }) {
         <div className="section-heading">
           <div><p className="eyebrow">YOUR WORKSPACE</p><h2>Your stories <span className="count">{contents.length}</span></h2></div>
         </div>
+        <div className="status-summary" aria-label="Story counts by status">
+          {['DRAFT', 'SUBMITTED', 'PUBLISHED'].map((status) => (
+            <div className="status-total" key={status}>
+              <strong>{contents.filter((content) => content.status === status).length}</strong>
+              <span>{status === 'SUBMITTED' ? 'In review' : status.toLowerCase()}</span>
+            </div>
+          ))}
+        </div>
         {contents.length === 0 ? <div className="empty-state"><span className="empty-icon">✳</span><p>Your stories will appear here.</p><span>Start with a draft when you’re ready.</span></div> : (
           <div className="story-list">{contents.map((content) => (
             <article className="story-card" key={content._id}>
@@ -178,6 +198,23 @@ function AuthorDashboard({ session }) {
               <h3>{content.title}</h3>
               <p className="story-excerpt">{content.body}</p>
               {content.status === 'REJECTED' && content.review?.reason && <p className="review-note"><strong>Editor’s note:</strong> {content.review.reason}</p>}
+              {!!content.reviewHistory?.length && (
+                <details className="review-history">
+                  <summary>Review history <span>{content.reviewHistory.length} {content.reviewHistory.length === 1 ? 'decision' : 'decisions'}</span></summary>
+                  <ol>
+                    {[...content.reviewHistory].reverse().map((review, index) => (
+                      <li key={`${review.reviewedAt}-${index}`}>
+                        <div className="history-heading">
+                          <Status status={review.outcome} />
+                          <time>{new Date(review.reviewedAt).toLocaleDateString()}</time>
+                        </div>
+                        <p>{review.outcome === 'PUBLISHED' ? 'Published' : 'Changes requested'} by {review.reviewedBy?.name || 'Editor'}</p>
+                        {review.reason && <blockquote>{review.reason}</blockquote>}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
               <div className="story-actions">
                 {(content.status === 'DRAFT' || content.status === 'REJECTED') && <button className="button button-light" onClick={() => startEditing(content)}>Edit draft</button>}
                 {(content.status === 'DRAFT' || content.status === 'REJECTED') && <button className="button button-text" onClick={() => submitForReview(content)}>Submit for review →</button>}
@@ -229,7 +266,7 @@ function EditorDashboard({ session }) {
     <section className="editorial-queue">
       <div className="section-heading">
         <div><p className="eyebrow">THE EDITORIAL DESK</p><h2>Review queue <span className="count">{contents.length}</span></h2></div>
-        <p className="queue-caption">A careful read makes all the difference.</p>
+        <p className="queue-caption">Oldest submissions appear first.</p>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="form-success" role="status">{notice}</p>}
@@ -238,7 +275,7 @@ function EditorDashboard({ session }) {
           <article className="review-card" key={content._id}>
             <div className="story-meta"><Status status={content.status} /><time>Submitted {new Date(content.submittedAt).toLocaleDateString()}</time></div>
             <h3>{content.title}</h3>
-            <p className="byline">By {content.author?.name || 'Author'} · {content.author?.email}</p>
+            <p className="byline">By {content.author?.name || content.author?.userId?.name || 'Author'} · {content.author?.userId?.email}</p>
             <p className="review-body">{content.body}</p>
             {rejectingId === content._id && (
               <label className="reason-label">A note for the author<textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={1000} placeholder="Share what could be improved…" /></label>
@@ -259,13 +296,35 @@ function EditorDashboard({ session }) {
 }
 
 export default function App() {
-  const [session, setSession] = useState(() => {
+  const [session, setSession] = useState(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
+  const [sessionError, setSessionError] = useState('');
+
+  useEffect(() => {
+    let storedSession;
     try {
-      return JSON.parse(localStorage.getItem(sessionKey)) || null;
+      storedSession = JSON.parse(localStorage.getItem(sessionKey));
     } catch {
-      return null;
+      localStorage.removeItem(sessionKey);
     }
-  });
+
+    if (!storedSession?.token) {
+      setSessionLoading(false);
+      return;
+    }
+
+    request('/api/auth/me', { token: storedSession.token })
+      .then(({ user }) => {
+        const verifiedSession = { token: storedSession.token, user };
+        localStorage.setItem(sessionKey, JSON.stringify(verifiedSession));
+        setSession(verifiedSession);
+      })
+      .catch(() => {
+        localStorage.removeItem(sessionKey);
+        setSessionError('Your saved session is no longer valid. Please sign in again.');
+      })
+      .finally(() => setSessionLoading(false));
+  }, []);
 
   function login(nextSession) {
     localStorage.setItem(sessionKey, JSON.stringify(nextSession));
@@ -277,8 +336,11 @@ export default function App() {
     setSession(null);
   }
 
+  if (sessionLoading) {
+    return <main className="auth-layout"><section className="auth-panel"><p className="muted">Checking your session…</p></section></main>;
+  }
   if (!session) {
-    return <AuthScreen onLogin={login} />;
+    return <AuthScreen onLogin={login} initialError={sessionError} />;
   }
   const today = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
 
@@ -293,9 +355,15 @@ export default function App() {
         </div>
       </header>
       <section className="welcome">
-        <p className="eyebrow">{today.toUpperCase()}</p>
-        <h1>{session.user.role === 'EDITOR' ? 'Stories worth sharing.' : 'Make room for your next idea.'}</h1>
-        <p>{session.user.role === 'EDITOR' ? 'Read closely. Help every story find its voice.' : 'Draft, refine, and send your work when it’s ready.'}</p>
+        <div>
+          <p className="eyebrow">{today.toUpperCase()} <span className="welcome-divider">/</span> {session.user.role} WORKSPACE</p>
+          <h1>{session.user.role === 'EDITOR' ? 'The review desk' : 'The writing desk'}</h1>
+          <p>{session.user.role === 'EDITOR' ? 'Work through the queue in submission order. Every decision is recorded.' : 'Keep drafts moving. Published stories are locked as the final record.'}</p>
+        </div>
+        <div className="welcome-index" aria-hidden="true">
+          <span>{session.user.role === 'EDITOR' ? '02' : '01'}</span>
+          <small>{session.user.role === 'EDITOR' ? 'REVIEW' : 'WRITE'}</small>
+        </div>
       </section>
       {session.user.role === 'AUTHOR' ? <AuthorDashboard session={session} /> : <EditorDashboard session={session} />}
       <footer className="footer"><span>EDITORIAL DESK</span><span>Thoughtful work, thoughtfully published.</span></footer>

@@ -14,11 +14,19 @@ const reviewSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const authorSchema = new mongoose.Schema(
+  {
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+  },
+  { _id: false },
+);
+
 const contentSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 200 },
     body: { type: String, required: true, trim: true, maxlength: 50000 },
-    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    author: { type: authorSchema, required: true },
     status: {
       type: String,
       enum: ['DRAFT', 'SUBMITTED', 'PUBLISHED', 'REJECTED'],
@@ -28,11 +36,12 @@ const contentSchema = new mongoose.Schema(
     submittedAt: { type: Date, default: null },
     publishedAt: { type: Date, default: null },
     review: { type: reviewSchema, default: null },
+    reviewHistory: { type: [reviewSchema], default: [] },
   },
   { timestamps: true, collection: 'contents' },
 );
 
-contentSchema.index({ author: 1, updatedAt: -1 });
+contentSchema.index({ 'author.userId': 1, updatedAt: -1 });
 contentSchema.index({ status: 1, submittedAt: 1 });
 
 module.exports = mongoose.models.Content || mongoose.model('Content', contentSchema);
