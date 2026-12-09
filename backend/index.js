@@ -1,18 +1,43 @@
-//require -> import a module
+require('dotenv').config();
+
+const cors = require('cors');
 const express = require('express');
-//create an express application
-dotenv.config();
+const connectDB = require('./config/db');
+const errorMiddleware = require('./middleware/httpErrorMiddleware');
+const authRoutes = require('./routes/authRoutes');
+const contentRoutes = require('./routes/contentRoutes');
+
 const app = express();
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
-app.get('/health',(req,res)=>{
-    res.send('Server is up and running healthy');
+app.use(cors({ origin: allowedOrigins }));
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
 });
 
-app.listen(3000,()=>{
-    console.log('Server is running on port 3000');
-});
+app.use('/api/auth', authRoutes);
+app.use('/api/contents', contentRoutes);
+app.use(errorMiddleware);
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-});
+async function startServer() {
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+    throw new Error('JWT_SECRET must be set to a random value of at least 32 characters');
+  }
+  await connectDB();
+  const port = Number(process.env.PORT) || 3000;
+  app.listen(port, () => console.log(`Server listening on port ${port}`));
+}
+
+if (require.main === module) {
+  startServer().catch((error) => {
+    console.error('Server startup failed:', error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = app;
