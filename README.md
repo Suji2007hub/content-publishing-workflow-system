@@ -1,6 +1,6 @@
 # Content Publishing Workflow System
 
-A full-stack editorial workflow for authors to write and submit content and editors to publish or reject submissions. Content and account data are persisted in MongoDB. The API uses JWT authentication and role-based authorization; published content is immutable through the API.
+A full-stack editorial workflow for authors to write and submit content and editors to publish or reject submissions. Account and content data persist in MongoDB Atlas. The API uses JWT authentication and role-based authorization; published content is immutable through the API.
 
 ## Tech stack
 
@@ -13,7 +13,7 @@ A full-stack editorial workflow for authors to write and submit content and edit
 
 ```text
 backend/
-  config/       MongoDB connection
+  config/       MongoDB Atlas connection
   controllers/  HTTP request handlers
   middleware/   JWT, role checks, and error responses
   models/       Mongoose user and content schemas
@@ -33,19 +33,14 @@ Controllers translate HTTP requests into service/database operations. Middleware
 - Content moves through `DRAFT → SUBMITTED → PUBLISHED` or `DRAFT → SUBMITTED → REJECTED`. Rejected work can be edited and submitted again.
 - A published record cannot be edited, re-submitted, or reviewed again. The API only updates drafts/rejected content on author edits and only updates submitted content on editor decisions.
 
-## Data model
+## MongoDB collections
 
-### `users` collection
+The application uses two collections:
 
-`_id`, `name`, `email` (unique, lowercase), `passwordHash`, `role` (`AUTHOR` or `EDITOR`), `lastLoginAt`, `createdAt`, and `updatedAt`.
+- **`users`** stores account name, unique lowercase email, password hash, role, last-login time, and timestamps.
+- **`contents`** stores title, body, author reference, status, submitted/published times, timestamps, and an embedded review containing the outcome, editor, reason, and review time.
 
-### `contents` collection
-
-`_id`, `title`, `body`, `author` (User reference), `status`, `submittedAt`, `publishedAt`, optional embedded `review` (`outcome`, `reviewedBy`, `reason`, `reviewedAt`), `createdAt`, and `updatedAt`.
-
-Indexes support author history and the editor submission queue.
-
-The application uses two MongoDB collections: `users` and `contents`. Review details are embedded in each content document; the optional `audit_logs` collection from the design is not needed for the required workflow and is not currently created.
+The ER design marks `audit_logs` as optional. It is not currently created; required review data is persisted inside each content document. Indexes support author history and the editor submission queue.
 
 ## API endpoints
 
@@ -65,9 +60,9 @@ All `/api/contents` endpoints require `Authorization: Bearer <JWT>`.
 
 Unauthorized requests receive `401`, role violations receive `403`, and invalid workflow transitions (including published edits) receive `409`.
 
-## Run locally
+## Run locally with Atlas
 
-Requirements: Node.js 20.19+ and a MongoDB Atlas cluster. The web server may run locally during development, but the database connection must use Atlas.
+Requirements: Node.js 20.19+ and a MongoDB Atlas cluster. The web server may run locally during development, but the database connection must use Atlas; the backend rejects non-Atlas connection strings.
 
 1. Configure the backend:
 
@@ -85,7 +80,7 @@ Requirements: Node.js 20.19+ and a MongoDB Atlas cluster. The web server may run
    npm run dev
    ```
 
-   The API starts at `http://localhost:3000` after a successful database connection.
+   The API starts at `http://localhost:3000` after a successful Atlas connection.
 
 3. In another terminal, configure and start the frontend:
 
@@ -102,4 +97,8 @@ Requirements: Node.js 20.19+ and a MongoDB Atlas cluster. The web server may run
 
 ## Deployment
 
-Set `MONGO_URI`, `JWT_SECRET`, `PORT` (if required by the hosting provider), and `CORS_ORIGIN` in the backend deployment environment. Set `VITE_API_URL` to the deployed backend URL when building the frontend. A live deployment URL is not available until the application is deployed.
+Set `MONGO_URI`, `JWT_SECRET`, `PORT` (if required by the hosting provider), and `CORS_ORIGIN` in the backend deployment environment. Set `VITE_API_URL` to the deployed backend URL when building the frontend.
+
+- GitHub: https://github.com/Suji2007hub/content-publishing-workflow-system
+- Live frontend: Not deployed yet.
+- Live backend: Not deployed yet.
