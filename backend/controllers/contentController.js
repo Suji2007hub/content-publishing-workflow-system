@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 const Content = require('../models/Content');
+const AuditLog = require('../models/AuditLog');
+const auditService = require('../services/auditService');
 
 function validateContent(title, body) {
   return typeof title === 'string' && title.trim().length > 0 && title.trim().length <= 200 &&
@@ -12,7 +14,23 @@ async function createDraft(req, res, next) {
     if (!validateContent(title, body)) {
       return res.status(400).json({ message: 'Title (1-200 characters) and body (1-50000 characters) are required' });
     }
-    const content = await Content.create({ title: title.trim(), body: body.trim(), author: req.user.id });
+    const content = await auditService.withAudit(
+      async (session) => {
+        const [created] = await Content.create([{
+          title: title.trim(),
+          body: body.trim(),
+          author: { userId: req.user.id, name: req.user.name },
+        }], { session });
+        return created;
+      },
+      (created) => ({
+        action: 'CONTENT_CREATED',
+        actor: auditService.actorFor(req.user),
+        entityType: 'CONTENT',
+        entityId: created._id.toString(),
+        details: { title: created.title },
+      }),
+    );
     return res.status(201).json({ content });
   } catch (error) {
     return next(error);
@@ -21,7 +39,7 @@ async function createDraft(req, res, next) {
 
 async function listMine(req, res, next) {
   try {
-    const contents = await Content.find({ author: req.user.id }).sort({ updatedAt: -1 });
+    const contents = await Content.find({ 'author.userId': req.user.id }).sort({ updatedAt: -1 });
     return res.json({ contents });
   } catch (error) {
     return next(error);
@@ -31,7 +49,7 @@ async function listMine(req, res, next) {
 async function listSubmissions(req, res, next) {
   try {
     const contents = await Content.find({ status: 'SUBMITTED' })
-      .populate('author', 'name email')
+      .populate('author.userId', 'name email')
       .sort({ submittedAt: 1 });
     return res.json({ contents });
   } catch (error) {
@@ -50,16 +68,25 @@ async function updateContent(req, res, next) {
     }
 
     // Keep the status check in the database update so a concurrent publish cannot race an edit.
-    const content = await Content.findOneAndUpdate(
-      { _id: req.params.id, author: req.user.id, status: { $in: ['DRAFT', 'REJECTED'] } },
-      { $set: { title: title.trim(), body: body.trim() }, $unset: { review: 1 } },
-      { new: true, runValidators: true },
+    const content = await auditService.withAudit(
+      (session) => Content.findOneAndUpdate(
+        { _id: req.params.id, 'author.userId': req.user.id, status: { $in: ['DRAFT', 'REJECTED'] } },
+        { $set: { title: title.trim(), body: body.trim() }, $unset: { review: 1 } },
+        { returnDocument: 'after', runValidators: true, session },
+      ),
+      (updated) => ({
+        action: 'CONTENT_UPDATED',
+        actor: auditService.actorFor(req.user),
+        entityType: 'CONTENT',
+        entityId: updated._id.toString(),
+        details: { title: updated.title },
+      }),
     );
     if (content) {
       return res.json({ content });
     }
 
-    const existing = await Content.findOne({ _id: req.params.id, author: req.user.id }).select('status');
+    const existing = await Content.findOne({ _id: req.params.id, 'author.userId': req.user.id }).select('status');
     if (!existing) {
       return res.status(404).json({ message: 'Content not found' });
     }
@@ -77,16 +104,25 @@ async function submitContent(req, res, next) {
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(404).json({ message: 'Content not found' });
     }
-    const content = await Content.findOneAndUpdate(
-      { _id: req.params.id, author: req.user.id, status: { $in: ['DRAFT', 'REJECTED'] } },
-      { $set: { status: 'SUBMITTED', submittedAt: new Date(), review: null }, $unset: { publishedAt: 1 } },
-      { new: true, runValidators: true },
+    const content = await auditService.withAudit(
+      (session) => Content.findOneAndUpdate(
+        { _id: req.params.id, 'author.userId': req.user.id, status: { $in: ['DRAFT', 'REJECTED'] } },
+        { $set: { status: 'SUBMITTED', submittedAt: new Date(), review: null }, $unset: { publishedAt: 1 } },
+        { returnDocument: 'after', runValidators: true, session },
+      ),
+      (submitted) => ({
+        action: 'CONTENT_SUBMITTED',
+        actor: auditService.actorFor(req.user),
+        entityType: 'CONTENT',
+        entityId: submitted._id.toString(),
+        details: { title: submitted.title },
+      }),
     );
     if (content) {
       return res.json({ content });
     }
 
-    const existing = await Content.findOne({ _id: req.params.id, author: req.user.id }).select('status');
+    const existing = await Content.findOne({ _id: req.params.id, 'author.userId': req.user.id }).select('status');
     if (!existing) {
       return res.status(404).json({ message: 'Content not found' });
     }
@@ -111,22 +147,33 @@ async function reviewSubmission(req, res, next) {
     }
 
     const now = new Date();
-    const content = await Content.findOneAndUpdate(
-      { _id: req.params.id, status: 'SUBMITTED' },
-      {
-        $set: {
-          status: outcome,
-          review: {
-            outcome,
-            reviewedBy: { userId: req.user.id, name: req.user.name, role: 'EDITOR' },
-            reason: reason.trim(),
-            reviewedAt: now,
+    const review = {
+      outcome,
+      reviewedBy: { userId: req.user.id, name: req.user.name, role: 'EDITOR' },
+      reason: reason.trim(),
+      reviewedAt: now,
+    };
+    const content = await auditService.withAudit(
+      (session) => Content.findOneAndUpdate(
+        { _id: req.params.id, status: 'SUBMITTED' },
+        {
+          $set: {
+            status: outcome,
+            review,
+            publishedAt: outcome === 'PUBLISHED' ? now : null,
           },
-          publishedAt: outcome === 'PUBLISHED' ? now : null,
+          $push: { reviewHistory: review },
         },
-      },
-      { new: true, runValidators: true },
-    ).populate('author', 'name email');
+        { returnDocument: 'after', runValidators: true, session },
+      ).populate('author.userId', 'name email'),
+      (reviewed) => ({
+        action: outcome === 'PUBLISHED' ? 'CONTENT_PUBLISHED' : 'CONTENT_REJECTED',
+        actor: auditService.actorFor(req.user),
+        entityType: 'CONTENT',
+        entityId: reviewed._id.toString(),
+        details: { title: reviewed.title, outcome, reason: review.reason },
+      }),
+    );
     if (content) {
       return res.json({ content });
     }
@@ -141,4 +188,36 @@ async function reviewSubmission(req, res, next) {
   }
 }
 
-module.exports = { createDraft, listMine, listSubmissions, updateContent, submitContent, reviewSubmission };
+async function listContentHistory(req, res, next) {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(404).json({ message: 'Content not found' });
+    }
+
+    const contentFilter = { _id: req.params.id };
+    if (req.user.role === 'AUTHOR') {
+      contentFilter['author.userId'] = req.user.id;
+    }
+    const content = await Content.findOne(contentFilter).select('_id');
+    if (!content) {
+      return res.status(404).json({ message: 'Content not found' });
+    }
+
+    const history = await AuditLog.find({ entityType: 'CONTENT', entityId: req.params.id })
+      .sort({ at: 1, _id: 1 })
+      .lean();
+    return res.json({ history });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = {
+  createDraft,
+  listMine,
+  listSubmissions,
+  updateContent,
+  submitContent,
+  reviewSubmission,
+  listContentHistory,
+};

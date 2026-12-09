@@ -13,6 +13,7 @@ const userSchema = new mongoose.Schema(
     },
     passwordHash: { type: String, required: true, select: false },
     role: { type: String, enum: ['AUTHOR', 'EDITOR'], required: true },
+    active: { type: Boolean, default: true, required: true },
     lastLoginAt: { type: Date, default: null },
   },
   { timestamps: true, collection: 'users' },
