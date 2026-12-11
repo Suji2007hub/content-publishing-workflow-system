@@ -53,7 +53,7 @@ All `/api/contents` endpoints require `Authorization: Bearer <JWT>`.
 | POST | `/api/auth/register` | Public | Register with `name`, `email`, `password`, `role`; EDITOR also requires `editorInviteCode` |
 | POST | `/api/auth/login` | Public | Log in with `email`, `password` |
 | GET | `/api/auth/me` | JWT | Return the active account associated with the JWT |
-| GET | `/health` | Public | Backend health check |
+| GET | `/health` | Public | Readiness check; returns `503` unless MongoDB is connected |
 | POST | `/api/contents` | AUTHOR | Create a draft with `title` and `body` |
 | GET | `/api/contents/mine` | AUTHOR | List the signed-in author's content |
 | PATCH | `/api/contents/:id` | AUTHOR | Edit a draft or rejected item |

@@ -2,6 +2,7 @@ require('dotenv').config();
 
 const cors = require('cors');
 const express = require('express');
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const errorMiddleware = require('./middleware/httpErrorMiddleware');
 const authRoutes = require('./routes/authRoutes');
@@ -17,7 +18,11 @@ app.use(cors({ origin: allowedOrigins }));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok' });
+  const connected = mongoose.connection.readyState === 1;
+  return res.status(connected ? 200 : 503).json({
+    status: connected ? 'ok' : 'unavailable',
+    database: connected ? 'connected' : 'unavailable',
+  });
 });
 
 app.use('/api/auth', authRoutes);
