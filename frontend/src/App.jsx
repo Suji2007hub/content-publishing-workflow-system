@@ -51,18 +51,14 @@ function AuthScreen({ onLogin, initialError }) {
     <main className="auth-layout">
       <section className="auth-aside">
         <div className="brand-mark">ED<span>.</span></div>
-        <div>
-          <p className="eyebrow">EDITORIAL WORKFLOW / FSD-28</p>
-          <h1>From first draft<br />to final decision.</h1>
-          <p className="aside-copy">One shared desk for writing, review, and publication. Your work and its status stay in sync.</p>
+        <div className="auth-message">
+          <h1>Publish.</h1>
         </div>
-        <p className="aside-foot">AUTHOR DRAFTS · EDITOR REVIEW · PUBLISHED RECORDS</p>
       </section>
       <section className="auth-panel">
         <div className="auth-form-wrap">
           <p className="eyebrow">{registering ? 'ACCOUNT SETUP' : 'SECURE SIGN IN'}</p>
           <h2>{registering ? 'Create an account' : 'Open your workspace'}</h2>
-          <p className="muted">{registering ? 'Choose the role that matches your work.' : 'Sign in to continue to your editorial workspace.'}</p>
           <form onSubmit={submit} className="stack-form">
             {registering && (
               <>

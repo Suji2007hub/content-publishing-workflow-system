@@ -22,6 +22,7 @@ button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
 .auth-layout { min-height: 100vh; display: grid; grid-template-columns: minmax(340px, .95fr) 1.05fr; }
 .auth-aside { padding: 52px clamp(32px, 8vw, 112px); display: flex; flex-direction: column; justify-content: space-between; color: var(--card-background); background: var(--primary); }
+.auth-message { display: flex; flex: 1; align-items: center; }
 .brand-mark { width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid #ffffff55; border-radius: 2px; font-family: Georgia, serif; font-size: 19px; letter-spacing: -1px; }
 .brand-mark span { color: var(--border); }
 .auth-aside h1, .welcome h1 { margin: 17px 0 18px; font-family: Georgia, "Times New Roman", serif; font-size: clamp(42px, 5vw, 68px); font-weight: 400; letter-spacing: -1.8px; line-height: 1.03; }
