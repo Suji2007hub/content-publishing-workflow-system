@@ -21,6 +21,7 @@ async function request(path, { token, ...options } = {}) {
 
 function AuthScreen({ onLogin, initialError }) {
   const [registering, setRegistering] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'AUTHOR', editorInviteCode: '' });
   const [error, setError] = useState(initialError || '');
   const [busy, setBusy] = useState(false);
@@ -87,13 +88,30 @@ function AuthScreen({ onLogin, initialError }) {
               </>
             )}
             <label>Email address<input name="email" type="email" autoComplete="email" value={form.email} onChange={update} required /></label>
-            <label>Password<input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} value={form.password} onChange={update} required minLength={registering ? 8 : undefined} /></label>
+            <div className="password-field-group">
+              <label htmlFor="auth-password">Password</label>
+              <span className="password-input-wrap">
+                <input id="auth-password" name="password" type={passwordVisible ? 'text' : 'password'} autoComplete={registering ? 'new-password' : 'current-password'} value={form.password} onChange={update} required minLength={registering ? 8 : undefined} />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                  aria-pressed={passwordVisible}
+                  onClick={() => setPasswordVisible(!passwordVisible)}
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </span>
+            </div>
             {error && <p className="form-error" role="alert">{error}</p>}
             <button className="button button-dark full-width" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}<span aria-hidden="true">→</span></button>
           </form>
           <p className="switch-auth">
             {registering ? 'Already have an account?' : 'New to the desk?'}{' '}
-            <button className="text-button" onClick={() => { setRegistering(!registering); setError(''); setForm({ ...form, editorInviteCode: '' }); }}> {registering ? 'Sign in' : 'Create an account'}</button>
+            <button className="text-button" onClick={() => { setRegistering(!registering); setPasswordVisible(false); setError(''); setForm({ ...form, editorInviteCode: '' }); }}> {registering ? 'Sign in' : 'Create an account'}</button>
           </p>
         </div>
       </section>

@@ -34,7 +34,13 @@ button { cursor: pointer; }
 .muted { color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
 .stack-form { display: grid; gap: 17px; margin-top: 27px; }
 .stack-form label, .reason-label { display: grid; gap: 8px; color: var(--text-main); font-size: 12px; font-weight: 650; }
+.password-field-group { display: grid; gap: 8px; }
+.password-field-group > label { color: var(--text-main); font-size: 12px; font-weight: 650; }
 input, textarea, select { width: 100%; padding: 12px 13px; border: 1px solid var(--border); border-radius: 2px; outline: none; background: var(--card-background); color: var(--text-main); font-size: 13px; font-weight: 400; transition: border-color .16s, box-shadow .16s; }
+.password-input-wrap { position: relative; display: block; }
+.password-input-wrap input { padding-right: 44px; }
+.password-toggle { position: absolute; top: 50%; right: 2px; display: grid; width: 38px; height: 38px; place-items: center; padding: 0; transform: translateY(-50%); border: 0; border-radius: 2px; color: var(--text-secondary); background: transparent; }
+.password-toggle:hover { color: var(--accent); }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #4F46E533; }
 textarea { resize: vertical; line-height: 1.7; }
 button:focus-visible, summary:focus-visible { outline: 3px solid #4F46E577; outline-offset: 3px; }
