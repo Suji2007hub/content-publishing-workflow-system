@@ -4,14 +4,22 @@ const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replac
 const sessionKey = 'editorial-desk-session';
 
 async function request(path, { token, ...options } = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(`Cannot reach the API at ${API_URL}. Check that the backend is running and VITE_API_URL is correct.`);
+    }
+    throw error;
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(data.message || `Request failed (${response.status})`);
@@ -52,8 +60,8 @@ function AuthScreen({ onLogin, initialError }) {
       <section className="auth-aside">
         <div className="brand-mark">ED<span>.</span></div>
         <div className="auth-message">
-          <h1>Publish.</h1>
-          <p className="auth-tagline">Your ideas deserve a place.</p>
+          <h1>Create. Review. Publish.</h1>
+          <p className="auth-tagline">A simple workspace to create, manage, review, and publish content.</p>
         </div>
       </section>
       <section className="auth-panel">
@@ -105,8 +113,19 @@ function AuthScreen({ onLogin, initialError }) {
                   onClick={() => setPasswordVisible(!passwordVisible)}
                 >
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
-                    <circle cx="12" cy="12" r="3" />
+                    {passwordVisible ? (
+                      <>
+                        <path d="M3 3l18 18" />
+                        <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                        <path d="M9.9 5.1A10.9 10.9 0 0 1 12 4.9c5.5 0 9 7.1 9 7.1a14 14 0 0 1-3.2 3.8" />
+                        <path d="M6.6 6.6A14 14 0 0 0 3 12s3.5 7.1 9 7.1a10 10 0 0 0 3-.5" />
+                      </>
+                    ) : (
+                      <>
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </>
+                    )}
                   </svg>
                 </button>
               </span>
