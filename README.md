@@ -1,68 +1,63 @@
 # Content Publishing Workflow System
 
-A full-stack editorial workflow for authors to write and submit content and editors to publish or reject submissions. Account and content data persist in MongoDB Atlas. The API uses JWT authentication and role-based authorization; published content is immutable through the API.
+## Project overview
 
-## Tech stack
+The Content Publishing Workflow System is a full-stack application for creating, reviewing, and publishing written content.
 
-- Frontend: React, Vite, CSS
-- Backend: Node.js, Express
-- Database: MongoDB Atlas, accessed with Mongoose
-- Authentication: JWT and bcrypt password hashing
+Authors create drafts and submit them for review. Editors review submissions and either publish them or return them to the author with a reason. Accounts, content, workflow status, and audit history are stored in MongoDB.
 
-## Project structure
+**Important rule:** once content is published, it is locked. The backend rejects edit attempts and other invalid workflow changes; the frontend also hides editing actions for published content.
+
+## Tech stack used
+
+| Area | Technology |
+|---|---|
+| Frontend | React, Vite, CSS |
+| Backend | Node.js, Express |
+| Database | MongoDB Atlas with Mongoose |
+| Authentication | JWT |
+| Password security | bcrypt password hashing |
+
+## User roles and permissions
+
+| Role | Permissions |
+|---|---|
+| **AUTHOR** | Register and log in; create drafts; view their own content and its current status; edit drafts and rejected content; submit content for review; view review history for their own content. |
+| **EDITOR** | Register with the editor invitation code and log in; view the review queue; publish submissions or reject them with a reason; view content review history. |
+
+An editor invitation code is required to register an `EDITOR` account. Configure it as `EDITOR_REGISTRATION_CODE` in the backend environment.
+
+## Content workflow and immutability
 
 ```text
-backend/
-  config/       MongoDB Atlas connection
-  controllers/  HTTP request handlers
-  middleware/   JWT, role checks, and error responses
-  models/       Mongoose user, content, and audit schemas
-  routes/       Authentication and content API routes
-  services/     Authentication and transactional audit logic
-  test/         Workflow regression tests
-frontend/
-  src/          React application and styles
+DRAFT -> SUBMITTED -> PUBLISHED
+                   -> REJECTED -> edit and resubmit
 ```
 
-Controllers translate HTTP requests into service/database operations. Middleware handles cross-cutting request checks, while Mongoose models define the persisted data.
-
-## Roles and workflow
-
-- **AUTHOR** registers/logs in, creates drafts, edits drafts or rejected work, submits content, and views own content and its status.
-- **EDITOR** registers with an invitation code, logs in, reviews submitted content, publishes it, or rejects it with a reason.
-- Content moves through `DRAFT → SUBMITTED → PUBLISHED` or `DRAFT → SUBMITTED → REJECTED`. Rejected work can be edited and submitted again.
-- A published record cannot be edited, re-submitted, or reviewed again. The API only updates drafts/rejected content on author edits and only updates submitted content on editor decisions.
-
-## MongoDB collections
-
-The application uses three collections in the `content_publishing_workflow` database:
-
-- **`users`** stores account name, unique lowercase email, password hash, role, active state, last-login time, and timestamps.
-- **`contents`** stores title, body, an embedded author reference (`userId` and display name), status, submitted/published times, timestamps, the latest review, and an append-only `reviewHistory` of editor decisions.
-- **`audit_logs`** stores append-only registration, successful login, content creation/edit/submission, and editor decision events. Each log records the actor, affected entity, event details, and timestamp. Business writes and their audit records are committed in the same MongoDB transaction.
-
-Authors can read the audit timeline for their own content; editors can read timelines for content. Audit records have no API update or delete operation. Indexes support author history, the editor submission queue, and audit lookups.
-An account with `active: false` cannot log in or continue using an existing JWT. Accounts can be deactivated by updating the `active` field in MongoDB; user records are not deleted.
+- Authors may edit content in `DRAFT` or `REJECTED` status.
+- Editors may review only content in `SUBMITTED` status.
+- Rejections require a reason and return the content to the author.
+- Published content cannot be edited, resubmitted, or reviewed again. The backend enforces this rule against the database state and returns `409 Conflict` for invalid transitions.
 
 ## API endpoints
 
-All `/api/contents` endpoints require `Authorization: Bearer <JWT>`.
+The backend runs at `http://localhost:3000` by default. All `/api/contents` endpoints require a JWT in the `Authorization: Bearer <token>` header. `/api/auth/me` also requires a JWT. Registration, login, and the health endpoint are public.
 
-| Method | Path | Access | Purpose |
+| Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| POST | `/api/auth/register` | Public | Register with `name`, `email`, `password`, `role`; EDITOR also requires `editorInviteCode` |
-| POST | `/api/auth/login` | Public | Log in with `email`, `password` |
-| GET | `/api/auth/me` | JWT | Return the active account associated with the JWT |
-| GET | `/health` | Public | Readiness probe; returns `200` only when MongoDB is connected, otherwise `503` |
-| POST | `/api/contents` | AUTHOR | Create a draft with `title` and `body` |
-| GET | `/api/contents/mine` | AUTHOR | List the signed-in author's content |
-| PATCH | `/api/contents/:id` | AUTHOR | Edit a draft or rejected item |
-| POST | `/api/contents/:id/submit` | AUTHOR | Submit a draft/rejected item for review |
-| GET | `/api/contents/submissions` | EDITOR | List submitted content |
-| POST | `/api/contents/:id/review` | EDITOR | Publish (`outcome: "PUBLISHED"`) or reject (`outcome: "REJECTED"`, with `reason`) |
-| GET | `/api/contents/:id/history` | AUTHOR (own content) or EDITOR | Read the content audit timeline |
+| `POST` | `/api/auth/register` | Public | Create an account with `name`, `email`, `password`, and `role`. Editor registration also requires `editorInviteCode`. |
+| `POST` | `/api/auth/login` | Public | Log in with `email` and `password`; returns a JWT and user profile. |
+| `GET` | `/api/auth/me` | Any signed-in user | Return the active user associated with the JWT. |
+| `GET` | `/health` | Public | Report API and MongoDB readiness. |
+| `POST` | `/api/contents` | AUTHOR | Create a draft using `title` and `body`. |
+| `GET` | `/api/contents/mine` | AUTHOR | List the signed-in author's content and current statuses. |
+| `PATCH` | `/api/contents/:id` | AUTHOR (owner) | Edit a draft or rejected item. Published content is locked. |
+| `POST` | `/api/contents/:id/submit` | AUTHOR (owner) | Submit a draft or rejected item for review. |
+| `GET` | `/api/contents/submissions` | EDITOR | List submitted content, oldest submission first. |
+| `POST` | `/api/contents/:id/review` | EDITOR | Publish with `outcome: "PUBLISHED"` or reject with `outcome: "REJECTED"` and a `reason`. |
+| `GET` | `/api/contents/:id/history` | AUTHOR (owner) or EDITOR | Read the content's audit history. |
 
-`GET /health` is intentionally public so hosting platforms can check whether the API can reach its database. It reports:
+`GET /health` returns HTTP `200` when MongoDB is connected:
 
 ```json
 {
@@ -71,7 +66,7 @@ All `/api/contents` endpoints require `Authorization: Bearer <JWT>`.
 }
 ```
 
-with HTTP `200` when MongoDB is connected. If MongoDB is unavailable, it returns HTTP `503`:
+It returns HTTP `503` when MongoDB is unavailable:
 
 ```json
 {
@@ -80,55 +75,126 @@ with HTTP `200` when MongoDB is connected. If MongoDB is unavailable, it returns
 }
 ```
 
-Unauthorized requests receive `401`, role violations receive `403`, and invalid workflow transitions (including published edits) receive `409`.
+The API returns `401` for missing or invalid authentication, `403` for role violations, and `409` for invalid workflow transitions.
 
-## Run locally with Atlas
+## Database schema / collections
 
-Requirements: Node.js 20.19+ and a MongoDB Atlas cluster. The web server may run locally during development, but the database connection must use Atlas; the backend rejects non-Atlas connection strings.
+The application stores data in the `content_publishing_workflow` MongoDB database.
 
-1. Configure the backend:
+### `users`
 
-   ```powershell
-   cd backend
-   Copy-Item .env.example .env
-   ```
+- `name`, unique lowercase `email`, and `passwordHash`
+- `role`: `AUTHOR` or `EDITOR`
+- `active`, `lastLoginAt`, and creation/update timestamps
 
-   Create an Atlas database user, allow your development IP address in Atlas Network Access, and set `MONGO_URI` to the cluster's `mongodb+srv://` connection string with the `content_publishing_workflow` database name. Set `JWT_SECRET` to a random secret of at least 32 characters and `EDITOR_REGISTRATION_CODE` to a separate random invitation code. Keep `.env` private and never commit it.
+Passwords are hashed and are not returned by user APIs. Inactive users cannot log in or continue using an existing JWT.
 
-2. If you have data in an older database, run the migration before starting the updated backend. It copies users, content, and any audit logs to `content_publishing_workflow`, embeds author references, seeds review history from the latest review where needed, sets missing active flags to true, and leaves a different source database unchanged. If `MONGO_URI` already points to the canonical database, the migration updates records in place. The migration refuses to overwrite a non-empty target database.
+### `contents`
 
-   ```powershell
-   npm.cmd run migrate:er-schema
-   ```
+- `title`, `body`, and embedded `author` (`userId`, display `name`)
+- `status`: `DRAFT`, `SUBMITTED`, `PUBLISHED`, or `REJECTED`
+- `submittedAt`, `publishedAt`, and creation/update timestamps
+- `review`: latest editor decision, including outcome, editor, reason, and time
+- `reviewHistory`: list of editor decisions
 
-   After migration, update the database name in `MONGO_URI` to `content_publishing_workflow`.
+Indexes support author content lists and the editor submission queue.
 
-3. Install and start the backend:
+### `audit_logs`
 
-   ```powershell
-   npm install
-   npm run dev
-   ```
+Append-only records of account registration, successful login, content creation/edits/submissions, and editor decisions. Each record includes the actor, affected entity, event details, and timestamp. Business changes and their audit records are written in the same MongoDB transaction.
 
-   The API starts at `http://localhost:3000` after a successful Atlas connection.
+## Run locally
 
-4. In another terminal, configure and start the frontend:
+### Requirements
 
-   ```powershell
-   cd frontend
-   Copy-Item .env.example .env
-   npm install
-   npm run dev
-   ```
+- Node.js 20.19 or later
+- A MongoDB Atlas cluster (the backend requires an Atlas `mongodb+srv://` connection string so MongoDB transactions are available)
 
-   Open the Vite URL shown in the terminal (typically `http://localhost:5173`).
+### 1. Configure the backend
 
-5. Run backend tests with `cd backend; npm test`. Build the frontend with `cd frontend; npm run build`.
+From the project directory, create the backend environment file:
+
+```powershell
+cd backend
+Copy-Item .env.example .env
+```
+
+Edit `backend\.env` and set:
+
+- `MONGO_URI`: your Atlas connection string, using the `content_publishing_workflow` database name
+- `JWT_SECRET`: a random secret of at least 32 characters
+- `EDITOR_REGISTRATION_CODE`: a separate invitation code for editor registration
+- `CORS_ORIGIN`: frontend origin, normally `http://localhost:5173`
+
+Create an Atlas database user and allow your development IP address in Atlas Network Access. Keep `.env` private; it is ignored by Git and must not be committed.
+
+### 2. Install and start the backend
+
+In the `backend` directory:
+
+```powershell
+npm install
+npm run dev
+```
+
+The API starts at `http://localhost:3000` after it connects to Atlas.
+
+### 3. Install and start the frontend
+
+Open another terminal and run:
+
+```powershell
+cd frontend
+Copy-Item .env.example .env
+npm install
+npm run dev
+```
+
+Open the Vite URL shown in the terminal (normally `http://localhost:5173`). The frontend uses `VITE_API_URL` from `frontend\.env`; it defaults to `http://localhost:3000`.
+
+### Existing database migration
+
+For an older database that needs the current schema, run this from the `backend` directory before starting the API:
+
+```powershell
+npm.cmd run migrate:er-schema
+```
+
+The migration copies data to `content_publishing_workflow` when needed, leaves a different source database unchanged, and refuses to overwrite a non-empty target database. Skip this step for a new database.
+
+### Tests and production build
+
+Run the backend tests from `backend\`:
+
+```powershell
+npm test
+```
+
+Build the frontend from `frontend\`:
+
+```powershell
+npm run build
+```
+
+## Project structure
+
+```text
+backend/
+  config/       MongoDB connection
+  controllers/  API request handlers
+  middleware/   JWT authentication, role checks, error handling
+  models/       User, content, and audit-log schemas
+  routes/       Authentication and content API routes
+  services/     User and transactional audit operations
+  test/         Backend regression tests
+frontend/
+  src/          React application and styles
+```
 
 ## Deployment
 
-Set `MONGO_URI`, `JWT_SECRET`, `EDITOR_REGISTRATION_CODE`, `PORT` (if required by the hosting provider), and `CORS_ORIGIN` in the backend deployment environment. Set `VITE_API_URL` to the deployed backend URL when building the frontend.
+Deployment is not configured yet.
 
-- GitHub: https://github.com/Suji2007hub/content-publishing-workflow-system
-- Live frontend: Not deployed yet.
-- Live backend: Not deployed yet.
+- GitHub repository: https://github.com/Suji2007hub/content-publishing-workflow-system
+- Live frontend: Not deployed
+- Live backend: Not deployed
