@@ -53,7 +53,7 @@ All `/api/contents` endpoints require `Authorization: Bearer <JWT>`.
 | POST | `/api/auth/register` | Public | Register with `name`, `email`, `password`, `role`; EDITOR also requires `editorInviteCode` |
 | POST | `/api/auth/login` | Public | Log in with `email`, `password` |
 | GET | `/api/auth/me` | JWT | Return the active account associated with the JWT |
-| GET | `/health` | Public | Readiness check; returns `503` unless MongoDB is connected |
+| GET | `/health` | Public | Readiness probe; returns `200` only when MongoDB is connected, otherwise `503` |
 | POST | `/api/contents` | AUTHOR | Create a draft with `title` and `body` |
 | GET | `/api/contents/mine` | AUTHOR | List the signed-in author's content |
 | PATCH | `/api/contents/:id` | AUTHOR | Edit a draft or rejected item |
@@ -61,6 +61,24 @@ All `/api/contents` endpoints require `Authorization: Bearer <JWT>`.
 | GET | `/api/contents/submissions` | EDITOR | List submitted content |
 | POST | `/api/contents/:id/review` | EDITOR | Publish (`outcome: "PUBLISHED"`) or reject (`outcome: "REJECTED"`, with `reason`) |
 | GET | `/api/contents/:id/history` | AUTHOR (own content) or EDITOR | Read the content audit timeline |
+
+`GET /health` is intentionally public so hosting platforms can check whether the API can reach its database. It reports:
+
+```json
+{
+  "status": "ok",
+  "database": "connected"
+}
+```
+
+with HTTP `200` when MongoDB is connected. If MongoDB is unavailable, it returns HTTP `503`:
+
+```json
+{
+  "status": "unavailable",
+  "database": "unavailable"
+}
+```
 
 Unauthorized requests receive `401`, role violations receive `403`, and invalid workflow transitions (including published edits) receive `409`.
 
