@@ -12,7 +12,7 @@ The publishing rule is enforced by the backend: published content cannot be edit
 
 | Area | Technology |
 |---|---|
-| Frontend | React, Vite, CSS |
+| Frontend | React, Vite, CSS, Inter, Playfair Display |
 | Backend | Node.js, Express |
 | Database | MongoDB Atlas with Mongoose |
 | Authentication | JWT bearer tokens |

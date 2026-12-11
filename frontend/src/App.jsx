@@ -53,10 +53,11 @@ function AuthScreen({ onLogin, initialError }) {
         <div className="brand-mark">ED<span>.</span></div>
         <div className="auth-message">
           <h1>Publish.</h1>
+          <p className="auth-tagline">Your ideas deserve a place.</p>
         </div>
       </section>
       <section className="auth-panel">
-        <div className="auth-form-wrap">
+        <div className="auth-form-wrap" key={registering ? 'register' : 'login'}>
           <p className="eyebrow">{registering ? 'ACCOUNT SETUP' : 'SECURE SIGN IN'}</p>
           <h2>{registering ? 'Create an account' : 'Open your workspace'}</h2>
           <form onSubmit={submit} className="stack-form">
@@ -83,7 +84,15 @@ function AuthScreen({ onLogin, initialError }) {
                 )}
               </>
             )}
-            <label>Email address<input name="email" type="email" autoComplete="email" value={form.email} onChange={update} required /></label>
+            <label>Email address
+              <span className="email-input-wrap">
+                <input name="email" type="email" autoComplete="email" value={form.email} onChange={update} required />
+                <svg className="email-input-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m3 7 9 6 9-6" />
+                </svg>
+              </span>
+            </label>
             <div className="password-field-group">
               <label htmlFor="auth-password">Password</label>
               <span className="password-input-wrap">
@@ -103,7 +112,7 @@ function AuthScreen({ onLogin, initialError }) {
               </span>
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-dark full-width" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}<span aria-hidden="true">→</span></button>
+            <button className="button button-dark full-width" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}<span className="button-arrow" aria-hidden="true">→</span></button>
           </form>
           <p className="switch-auth">
             {registering ? 'Already have an account?' : 'New to the desk?'}{' '}
