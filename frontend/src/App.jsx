@@ -3,24 +3,35 @@ import React, { useCallback, useEffect, useState } from 'react';
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 const sessionKey = 'editorial-desk-session';
 
-async function request(path, { token, ...options } = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
+async function request(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      credentials: 'include',
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(`Cannot reach the API at ${API_URL}. Check that the backend is running and VITE_API_URL is correct.`);
+    }
+    throw error;
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.message || `Request failed (${response.status})`);
+    const error = new Error(data.message || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
 
 function AuthScreen({ onLogin, initialError }) {
   const [registering, setRegistering] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'AUTHOR', editorInviteCode: '' });
   const [error, setError] = useState(initialError || '');
   const [busy, setBusy] = useState(false);
@@ -34,11 +45,11 @@ function AuthScreen({ onLogin, initialError }) {
     setError('');
     setBusy(true);
     try {
-      const { token, user } = await request(`/api/auth/${registering ? 'register' : 'login'}`, {
+      const { user } = await request(`/api/auth/${registering ? 'register' : 'login'}`, {
         method: 'POST',
         body: JSON.stringify(registering ? form : { email: form.email, password: form.password }),
       });
-      onLogin({ token, user });
+      onLogin({ user });
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -50,18 +61,15 @@ function AuthScreen({ onLogin, initialError }) {
     <main className="auth-layout">
       <section className="auth-aside">
         <div className="brand-mark">ED<span>.</span></div>
-        <div>
-          <p className="eyebrow">EDITORIAL WORKFLOW / FSD-28</p>
-          <h1>From first draft<br />to final decision.</h1>
-          <p className="aside-copy">One shared desk for writing, review, and publication. Your work and its status stay in sync.</p>
+        <div className="auth-message">
+          <h1>Create. Review. Publish.</h1>
+          <p className="auth-tagline">A simple workspace to create, manage, review, and publish content.</p>
         </div>
-        <p className="aside-foot">AUTHOR DRAFTS · EDITOR REVIEW · PUBLISHED RECORDS</p>
       </section>
       <section className="auth-panel">
-        <div className="auth-form-wrap">
+        <div className="auth-form-wrap" key={registering ? 'register' : 'login'}>
           <p className="eyebrow">{registering ? 'ACCOUNT SETUP' : 'SECURE SIGN IN'}</p>
           <h2>{registering ? 'Create an account' : 'Open your workspace'}</h2>
-          <p className="muted">{registering ? 'Choose the role that matches your work.' : 'Sign in to continue to your editorial workspace.'}</p>
           <form onSubmit={submit} className="stack-form">
             {registering && (
               <>
@@ -86,14 +94,50 @@ function AuthScreen({ onLogin, initialError }) {
                 )}
               </>
             )}
-            <label>Email address<input name="email" type="email" autoComplete="email" value={form.email} onChange={update} required /></label>
-            <label>Password<input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} value={form.password} onChange={update} required minLength={registering ? 8 : undefined} /></label>
+            <label>Email address
+              <span className="email-input-wrap">
+                <input name="email" type="email" autoComplete="email" value={form.email} onChange={update} required />
+                <svg className="email-input-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="14" rx="2" />
+                  <path d="m3 7 9 6 9-6" />
+                </svg>
+              </span>
+            </label>
+            <div className="password-field-group">
+              <label htmlFor="auth-password">Password</label>
+              <span className="password-input-wrap">
+                <input id="auth-password" name="password" type={passwordVisible ? 'text' : 'password'} autoComplete={registering ? 'new-password' : 'current-password'} value={form.password} onChange={update} required minLength={registering ? 8 : undefined} />
+                <button
+                  type="button"
+                  className="password-toggle"
+                  aria-label={passwordVisible ? 'Hide password' : 'Show password'}
+                  aria-pressed={passwordVisible}
+                  onClick={() => setPasswordVisible(!passwordVisible)}
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {passwordVisible ? (
+                      <>
+                        <path d="M3 3l18 18" />
+                        <path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" />
+                        <path d="M9.9 5.1A10.9 10.9 0 0 1 12 4.9c5.5 0 9 7.1 9 7.1a14 14 0 0 1-3.2 3.8" />
+                        <path d="M6.6 6.6A14 14 0 0 0 3 12s3.5 7.1 9 7.1a10 10 0 0 0 3-.5" />
+                      </>
+                    ) : (
+                      <>
+                        <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </span>
+            </div>
             {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="button button-dark full-width" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}<span aria-hidden="true">→</span></button>
+            <button className="button button-dark full-width" disabled={busy}>{busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}<span className="button-arrow" aria-hidden="true">→</span></button>
           </form>
           <p className="switch-auth">
             {registering ? 'Already have an account?' : 'New to the desk?'}{' '}
-            <button className="text-button" onClick={() => { setRegistering(!registering); setError(''); setForm({ ...form, editorInviteCode: '' }); }}> {registering ? 'Sign in' : 'Create an account'}</button>
+            <button className="text-button" onClick={() => { setRegistering(!registering); setPasswordVisible(false); setError(''); setForm({ ...form, editorInviteCode: '' }); }}> {registering ? 'Sign in' : 'Create an account'}</button>
           </p>
         </div>
       </section>
@@ -105,7 +149,7 @@ function Status({ status }) {
   return <span className={`status status-${status.toLowerCase()}`}>{status}</span>;
 }
 
-function AuthorDashboard({ session }) {
+function AuthorDashboard() {
   const [contents, setContents] = useState([]);
   const [form, setForm] = useState({ title: '', body: '' });
   const [editingId, setEditingId] = useState(null);
@@ -114,9 +158,9 @@ function AuthorDashboard({ session }) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const data = await request('/api/contents/mine', { token: session.token });
+    const data = await request('/api/contents/mine');
     setContents(data.contents);
-  }, [session.token]);
+  }, []);
 
   useEffect(() => {
     load().catch((loadError) => setError(loadError.message));
@@ -129,7 +173,6 @@ function AuthorDashboard({ session }) {
     setNotice('');
     try {
       await request(editingId ? `/api/contents/${editingId}` : '/api/contents', {
-        token: session.token,
         method: editingId ? 'PATCH' : 'POST',
         body: JSON.stringify(form),
       });
@@ -148,7 +191,7 @@ function AuthorDashboard({ session }) {
     setError('');
     setNotice('');
     try {
-      await request(`/api/contents/${content._id}/submit`, { token: session.token, method: 'POST' });
+      await request(`/api/contents/${content._id}/submit`, { method: 'POST' });
       setNotice('Your story has been sent to the editor.');
       await load();
     } catch (submitError) {
@@ -228,7 +271,7 @@ function AuthorDashboard({ session }) {
   );
 }
 
-function EditorDashboard({ session }) {
+function EditorDashboard() {
   const [contents, setContents] = useState([]);
   const [rejectingId, setRejectingId] = useState(null);
   const [reason, setReason] = useState('');
@@ -236,9 +279,9 @@ function EditorDashboard({ session }) {
   const [notice, setNotice] = useState('');
 
   const load = useCallback(async () => {
-    const data = await request('/api/contents/submissions', { token: session.token });
+    const data = await request('/api/contents/submissions');
     setContents(data.contents);
-  }, [session.token]);
+  }, []);
 
   useEffect(() => {
     load().catch((loadError) => setError(loadError.message));
@@ -249,7 +292,6 @@ function EditorDashboard({ session }) {
     setNotice('');
     try {
       await request(`/api/contents/${content._id}/review`, {
-        token: session.token,
         method: 'POST',
         body: JSON.stringify({ outcome, reason: reviewReason }),
       });
@@ -299,41 +341,36 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [sessionError, setSessionError] = useState('');
+  const [logoutError, setLogoutError] = useState('');
 
   useEffect(() => {
-    let storedSession;
-    try {
-      storedSession = JSON.parse(localStorage.getItem(sessionKey));
-    } catch {
-      localStorage.removeItem(sessionKey);
-    }
-
-    if (!storedSession?.token) {
-      setSessionLoading(false);
-      return;
-    }
-
-    request('/api/auth/me', { token: storedSession.token })
+    let active = true;
+    localStorage.removeItem(sessionKey);
+    request('/api/auth/me')
       .then(({ user }) => {
-        const verifiedSession = { token: storedSession.token, user };
-        localStorage.setItem(sessionKey, JSON.stringify(verifiedSession));
-        setSession(verifiedSession);
+        if (active) setSession({ user });
       })
-      .catch(() => {
-        localStorage.removeItem(sessionKey);
-        setSessionError('Your saved session is no longer valid. Please sign in again.');
+      .catch((error) => {
+        if (active && error.status !== 401) setSessionError(error.message);
       })
-      .finally(() => setSessionLoading(false));
+      .finally(() => {
+        if (active) setSessionLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   function login(nextSession) {
-    localStorage.setItem(sessionKey, JSON.stringify(nextSession));
     setSession(nextSession);
   }
 
-  function logout() {
-    localStorage.removeItem(sessionKey);
-    setSession(null);
+  async function logout() {
+    setLogoutError('');
+    try {
+      await request('/api/auth/logout', { method: 'POST' });
+      setSession(null);
+    } catch (error) {
+      setLogoutError(error.message);
+    }
   }
 
   if (sessionLoading) {
@@ -354,6 +391,7 @@ export default function App() {
           <button className="signout" onClick={logout}>Sign out</button>
         </div>
       </header>
+      {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
       <section className="welcome">
         <div>
           <p className="eyebrow">{today.toUpperCase()} <span className="welcome-divider">/</span> {session.user.role} WORKSPACE</p>
@@ -365,7 +403,7 @@ export default function App() {
           <small>{session.user.role === 'EDITOR' ? 'REVIEW' : 'WRITE'}</small>
         </div>
       </section>
-      {session.user.role === 'AUTHOR' ? <AuthorDashboard session={session} /> : <EditorDashboard session={session} />}
+      {session.user.role === 'AUTHOR' ? <AuthorDashboard /> : <EditorDashboard />}
       <footer className="footer"><span>EDITORIAL DESK</span><span>Thoughtful work, thoughtfully published.</span></footer>
     </main>
   );

@@ -1,12 +1,13 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { AUTH_COOKIE_NAME } = require('../config/authCookie');
+const tokenRevocationService = require('../services/tokenRevocationService');
 
 async function authenticate(req, res, next) {
-  const authorization = req.headers.authorization || '';
-  const [scheme, token] = authorization.split(' ');
+  const token = req.cookies?.[AUTH_COOKIE_NAME];
 
-  if (scheme !== 'Bearer' || !token) {
-    return res.status(401).json({ message: 'A valid bearer token is required' });
+  if (!token) {
+    return res.status(401).json({ message: 'A valid authentication cookie is required' });
   }
 
   let payload;
@@ -17,6 +18,13 @@ async function authenticate(req, res, next) {
       return res.status(401).json({ message: 'Invalid or expired token' });
     }
     return next(error);
+  }
+
+  if (!payload.sub || !Number.isFinite(payload.exp)) {
+    return res.status(401).json({ message: 'Invalid or expired token' });
+  }
+  if (await tokenRevocationService.isRevoked(token)) {
+    return res.status(401).json({ message: 'Token has been revoked' });
   }
 
   const user = await User.findById(payload.sub).select('name email role active');
