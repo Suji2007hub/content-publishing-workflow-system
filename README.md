@@ -15,7 +15,7 @@ The publishing rule is enforced by the backend: published content cannot be edit
 | Frontend | React, Vite, CSS, Inter, Playfair Display |
 | Backend | Node.js, Express |
 | Database | MongoDB Atlas with Mongoose |
-| Authentication | JWT bearer tokens |
+| Authentication | JWT in HttpOnly cookies with persisted logout revocation |
 | Password security | bcrypt password hashing |
 | Backend tests | Node.js test runner |
 
@@ -30,13 +30,14 @@ Authors cannot access another author's content. Editors can only make decisions 
 
 ## API endpoints
 
-Send `Authorization: Bearer <JWT>` with protected requests. Every `/api/contents` endpoint requires authentication and the role shown below. Registration and login are public; `/api/auth/me` requires a JWT.
+Registration and login set an HttpOnly JWT cookie; browsers send it automatically. The frontend includes credentials on API requests. Protected routes validate the cookie against the current account and the persisted revoked-token collection. `POST /api/auth/logout` revokes the active token and clears the cookie. Mutating requests with an Origin header must come from a configured `CORS_ORIGIN`.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | POST | `/api/auth/register` | Public | Create an AUTHOR or EDITOR account with `name`, `email`, `password`, and `role`. EDITOR registration also requires `editorInviteCode`. |
-| POST | `/api/auth/login` | Public | Authenticate with `email` and `password`; returns a JWT and user profile. |
-| GET | `/api/auth/me` | Any authenticated user | Return the active account associated with the JWT. |
+| POST | `/api/auth/login` | Public | Authenticate with `email` and `password`; sets an HttpOnly JWT cookie and returns the user profile. |
+| POST | `/api/auth/logout` | Public | Revoke the current cookie token and clear the authentication cookie. Safe to call without a valid session. |
+| GET | `/api/auth/me` | Any authenticated user | Return the active account associated with the cookie JWT. |
 | GET | `/health` | Public | Check API readiness and MongoDB connectivity. |
 | POST | `/api/contents` | AUTHOR | Create a draft with `title` and `body`. |
 | GET | `/api/contents/mine` | AUTHOR | List the signed-in author's content and current statuses. |
@@ -66,13 +67,14 @@ The API returns `401` for missing or invalid authentication, `403` for role viol
 
 ## Database schema and collections
 
-The application uses the `content_publishing_workflow` database and persists its data in three MongoDB collections:
+The application uses the `content_publishing_workflow` database and persists its data in four MongoDB collections:
 
 | Collection | Main fields and purpose |
 |---|---|
 | `users` | `name`, unique lowercase `email`, bcrypt `passwordHash`, `role` (`AUTHOR` or `EDITOR`), `active`, `lastLoginAt`, and timestamps. Inactive users cannot log in or use an existing JWT. |
 | `contents` | `title`, `body`, embedded author (`userId`, display name), `status`, `submittedAt`, `publishedAt`, latest `review`, append-only `reviewHistory`, and timestamps. Indexes support author history and the editor submission queue. |
 | `audit_logs` | Append-only events for registration, successful login, content creation/edit/submission, and editor decisions. Each event stores the actor, entity, details, and time. There is no API for updating or deleting audit events. |
+| `revoked_tokens` | SHA-256 token hashes and expiration timestamps for JWTs explicitly revoked on logout. A MongoDB TTL index removes expired entries automatically. |
 
 Content changes and their corresponding audit events are written in the same MongoDB transaction. The backend requires a MongoDB Atlas connection, which supports these transactions.
 
@@ -95,6 +97,7 @@ Set these values in `backend/.env`:
 - `JWT_SECRET`: a randomly generated secret with at least 32 characters.
 - `EDITOR_REGISTRATION_CODE`: a separate invitation code for editor registration.
 - `PORT` and `CORS_ORIGIN`: optional server port and allowed frontend origin.
+- `COOKIE_SAME_SITE`: optional cookie policy (`lax` by default; use `none` only for cross-site HTTPS deployments).
 
 Create an Atlas database user and allow your development IP in Atlas Network Access. Keep `.env` private; it is ignored by Git and must not be committed.
 

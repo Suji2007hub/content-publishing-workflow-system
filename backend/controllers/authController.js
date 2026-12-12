@@ -1,5 +1,7 @@
 const { timingSafeEqual } = require('crypto');
 const jwt = require('jsonwebtoken');
+const { AUTH_COOKIE_NAME, AUTH_COOKIE_MAX_AGE_MS, AUTH_TOKEN_TTL_SECONDS, authCookieOptions } = require('../config/authCookie');
+const tokenRevocationService = require('../services/tokenRevocationService');
 const userService = require('../services/userService');
 
 function publicUser(user) {
@@ -16,8 +18,16 @@ function createToken(user) {
   return jwt.sign(
     { role: user.role, name: user.name },
     process.env.JWT_SECRET,
-    { subject: user._id.toString(), expiresIn: '12h' },
+    { subject: user._id.toString(), expiresIn: AUTH_TOKEN_TTL_SECONDS },
   );
+}
+
+function sendAuthenticatedUser(res, user, status = 200) {
+  res.cookie(AUTH_COOKIE_NAME, createToken(user), {
+    ...authCookieOptions,
+    maxAge: AUTH_COOKIE_MAX_AGE_MS,
+  });
+  return res.status(status).json({ user: publicUser(user) });
 }
 
 function validEditorInvite(code) {
@@ -60,7 +70,7 @@ async function register(req, res, next) {
       role,
     });
 
-    return res.status(201).json({ token: createToken(user), user: publicUser(user) });
+    return sendAuthenticatedUser(res, user, 201);
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({ message: 'An account with this email already exists' });
@@ -81,7 +91,30 @@ async function login(req, res, next) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
-    return res.json({ token: createToken(user), user: publicUser(user) });
+    return sendAuthenticatedUser(res, user);
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function logout(req, res, next) {
+  try {
+    const token = req.cookies?.[AUTH_COOKIE_NAME];
+    if (token) {
+      try {
+        const payload = jwt.verify(token, process.env.JWT_SECRET);
+        if (Number.isFinite(payload.exp)) {
+          await tokenRevocationService.revoke(token, new Date(payload.exp * 1000));
+        }
+      } catch (error) {
+        if (!(error instanceof jwt.JsonWebTokenError)) {
+          return next(error);
+        }
+      }
+    }
+
+    res.clearCookie(AUTH_COOKIE_NAME, authCookieOptions);
+    return res.status(204).end();
   } catch (error) {
     return next(error);
   }
@@ -91,4 +124,4 @@ function currentUser(req, res) {
   return res.json({ user: req.user });
 }
 
-module.exports = { register, login, currentUser };
+module.exports = { register, login, logout, currentUser };
