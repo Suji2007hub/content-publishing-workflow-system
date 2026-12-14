@@ -29,6 +29,31 @@ test('auth routes accept credentials and read the JWT from an HttpOnly cookie', 
   });
 });
 
+test('session check returns a signed-out state without an authentication error', async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/session`, {
+      headers: { Origin: 'http://localhost:5173' },
+    });
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { user: null });
+  });
+});
+
+test('local frontend loopback aliases are allowed for credentialed requests', async () => {
+  await withServer(async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: {
+        Origin: 'http://127.0.0.1:5173',
+      },
+    });
+
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get('access-control-allow-origin'), 'http://127.0.0.1:5173');
+    assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+  });
+});
+
 test('cookie-authenticated mutations reject requests from untrusted origins', async () => {
   await withServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/auth/logout`, {

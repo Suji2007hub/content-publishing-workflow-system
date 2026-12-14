@@ -3,10 +3,10 @@ function errorMiddleware(err, req, res, next) {
     return next(err);
   }
 
-  console.error(err);
   const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600
     ? err.status
     : 500;
+  console.error(err.stack || err.message);
   res.status(status).json({
     message: status === 500 ? 'An unexpected server error occurred' : err.message,
   });
