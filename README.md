@@ -163,7 +163,17 @@ frontend/
 
 ## Deployment
 
-Set `MONGO_URI`, `JWT_SECRET`, `EDITOR_REGISTRATION_CODE`, `PORT` (if required by the host), and `CORS_ORIGIN` in the backend environment. Set `VITE_API_URL` to the deployed backend URL when building the frontend.
+The backend has a Render Blueprint at [`render.yaml`](./render.yaml). Create a Blueprint in Render from the GitHub repository and select the branch containing this file. The service builds from `backend/`, runs `npm ci` and `npm start`, and uses `/health` as its health check.
+
+When creating the Blueprint, provide the `MONGO_URI` value in Render without sharing it in chat. Render generates `JWT_SECRET` and `EDITOR_REGISTRATION_CODE`. `CORS_ORIGIN` is initially a reserved placeholder because the frontend is not deployed yet; replace it in the Render service environment with the exact deployed frontend HTTPS origin (no path or trailing slash) before connecting the frontend. The backend refuses to start in production if the origin is missing or not HTTPS.
+
+The current Blueprint uses Render's **free** plan. Free web services can sleep after 15 minutes without traffic and take about a minute to wake, so the first request after inactivity may be delayed. Choose a paid always-on plan if consistent response times are required.
+
+Set `VITE_API_URL` to the deployed backend's HTTPS origin when building the frontend. This is a build-time setting; rebuild/redeploy the frontend after changing it. If frontend and backend are on different sites, set backend `COOKIE_SAME_SITE=none`; both services must use HTTPS. For same-site hosts, `lax` is appropriate.
+
+In MongoDB Atlas, allow the Render service's outbound IP ranges for its selected region in Network Access, or configure a dedicated outbound IP and allowlist it. Use a database user scoped to the application database; do not allowlist `0.0.0.0/0` for production. See [Render outbound IP addresses](https://render.com/docs/outbound-ip-addresses).
+
+After deployment, verify `/health` reports the database connected, then test registration, login/session restoration, logout, and content APIs from the deployed frontend. A successful production build does not verify provider environment values, Atlas network access, or browser cookie behavior.
 
 - GitHub: https://github.com/Suji2007hub/content-publishing-workflow-system
 - Live frontend: Not deployed.

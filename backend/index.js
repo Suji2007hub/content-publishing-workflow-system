@@ -4,6 +4,7 @@ const cors = require('cors');
 const cookieParser = require('cookie-parser');
 const express = require('express');
 const mongoose = require('mongoose');
+const getAllowedOrigins = require('./config/cors');
 const connectDB = require('./config/db');
 const { AUTH_COOKIE_NAME } = require('./config/authCookie');
 const errorMiddleware = require('./middleware/httpErrorMiddleware');
@@ -11,14 +12,7 @@ const authRoutes = require('./routes/authRoutes');
 const contentRoutes = require('./routes/contentRoutes');
 
 const app = express();
-const configuredOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-const localDevelopmentOrigins = process.env.NODE_ENV === 'production'
-  ? []
-  : ['http://localhost:5173', 'http://127.0.0.1:5173'];
-const allowedOrigins = [...new Set([...configuredOrigins, ...localDevelopmentOrigins])];
+const allowedOrigins = getAllowedOrigins();
 
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json({ limit: '1mb' }));

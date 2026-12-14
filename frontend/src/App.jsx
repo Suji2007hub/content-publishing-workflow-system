@@ -1,23 +1,53 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
-const API_URL = (() => {
-  const configuredUrl = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:3000`;
-  const apiUrl = new URL(configuredUrl);
-  const localHosts = ['localhost', '127.0.0.1'];
-
-  if (
-    import.meta.env.DEV &&
-    localHosts.includes(window.location.hostname) &&
-    localHosts.includes(apiUrl.hostname)
-  ) {
-    apiUrl.hostname = window.location.hostname;
+function resolveApiConfig() {
+  const configuredUrl = import.meta.env.VITE_API_URL?.trim();
+  if (import.meta.env.PROD && !configuredUrl) {
+    return {
+      url: '',
+      error: 'The deployed frontend is missing VITE_API_URL. Configure it with the HTTPS backend URL and rebuild.',
+    };
   }
 
-  return apiUrl.href.replace(/\/$/, '');
-})();
+  try {
+    const apiUrl = new URL(configuredUrl || `http://${window.location.hostname}:3000`);
+    if (!['http:', 'https:'].includes(apiUrl.protocol)) {
+      throw new Error('The API URL must use HTTP or HTTPS.');
+    }
+    if (import.meta.env.PROD && apiUrl.protocol !== 'https:') {
+      return {
+        url: '',
+        error: 'The deployed API URL must use HTTPS so secure authentication cookies can be sent.',
+      };
+    }
+
+    const localHosts = ['localhost', '127.0.0.1'];
+
+    if (
+      import.meta.env.DEV &&
+      localHosts.includes(window.location.hostname) &&
+      localHosts.includes(apiUrl.hostname)
+    ) {
+      apiUrl.hostname = window.location.hostname;
+    }
+
+    return { url: apiUrl.href.replace(/\/$/, ''), error: '' };
+  } catch {
+    return {
+      url: '',
+      error: 'VITE_API_URL must be a valid absolute HTTP or HTTPS URL.',
+    };
+  }
+}
+
+const { url: API_URL, error: API_CONFIG_ERROR } = resolveApiConfig();
 const legacySessionKey = 'editorial-desk-session';
 
 async function request(path, options = {}) {
+  if (API_CONFIG_ERROR) {
+    throw new Error(API_CONFIG_ERROR);
+  }
+
   let response;
   try {
     response = await fetch(`${API_URL}${path}`, {

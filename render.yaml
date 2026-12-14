@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: content-publishing-workflow-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: EDITOR_REGISTRATION_CODE
+        generateValue: true
+      - key: CORS_ORIGIN
+        value: https://frontend.example.invalid
+      - key: COOKIE_SAME_SITE
+        value: lax
