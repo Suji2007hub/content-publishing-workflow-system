@@ -7,6 +7,7 @@ const router = express.Router();
 router.post('/register', register);
 router.post('/login', login);
 router.post('/logout', logout);
+router.get('/session', authenticate.optional, currentUser);
 router.get('/me', authenticate, currentUser);
 
 module.exports = router;

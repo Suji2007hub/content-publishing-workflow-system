@@ -85,6 +85,51 @@ test('editor registration requires the configured invitation code', async () => 
   }
 });
 
+test('login returns the user and sets an HttpOnly authentication cookie', async () => {
+  const originalLoginUser = userService.loginUser;
+  const originalJwtSecret = process.env.JWT_SECRET;
+  const secret = 'unit-test-jwt-secret-at-least-32-characters';
+  const user = {
+    _id: new mongoose.Types.ObjectId(),
+    name: 'Author',
+    email: 'author@example.com',
+    role: 'AUTHOR',
+    active: true,
+  };
+  process.env.JWT_SECRET = secret;
+  userService.loginUser = async (email, password) => {
+    assert.equal(email, user.email);
+    assert.equal(password, 'correct-password');
+    return user;
+  };
+
+  try {
+    const res = response();
+    await authController.login(
+      { body: { email: ' AUTHOR@example.com ', password: 'correct-password' } },
+      res,
+      (error) => { throw error; },
+    );
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.user, {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      active: user.active,
+    });
+    assert.equal(res.body.token, undefined);
+    assert.equal(res.cookieValue.name, 'access_token');
+    assert.equal(typeof res.cookieValue.value, 'string');
+    assert.equal(res.cookieValue.options.httpOnly, true);
+  } finally {
+    userService.loginUser = originalLoginUser;
+    if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalJwtSecret;
+  }
+});
+
 test('logout revokes the authentication token and clears its cookie', async () => {
   const originalJwtSecret = process.env.JWT_SECRET;
   const originalRevoke = tokenRevocationService.revoke;

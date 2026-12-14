@@ -37,6 +37,7 @@ Registration and login set an HttpOnly JWT cookie; browsers send it automaticall
 | POST | `/api/auth/register` | Public | Create an AUTHOR or EDITOR account with `name`, `email`, `password`, and `role`. EDITOR registration also requires `editorInviteCode`. |
 | POST | `/api/auth/login` | Public | Authenticate with `email` and `password`; sets an HttpOnly JWT cookie and returns the user profile. |
 | POST | `/api/auth/logout` | Public | Revoke the current cookie token and clear the authentication cookie. Safe to call without a valid session. |
+| GET | `/api/auth/session` | Public | Return the signed-in user, or `{"user":null}` when no valid session exists. |
 | GET | `/api/auth/me` | Any authenticated user | Return the active account associated with the cookie JWT. |
 | GET | `/health` | Public | Check API readiness and MongoDB connectivity. |
 | POST | `/api/contents` | AUTHOR | Create a draft with `title` and `body`. |

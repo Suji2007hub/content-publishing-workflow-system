@@ -1,7 +1,21 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/$/, '');
-const sessionKey = 'editorial-desk-session';
+const API_URL = (() => {
+  const configuredUrl = import.meta.env.VITE_API_URL || `http://${window.location.hostname}:3000`;
+  const apiUrl = new URL(configuredUrl);
+  const localHosts = ['localhost', '127.0.0.1'];
+
+  if (
+    import.meta.env.DEV &&
+    localHosts.includes(window.location.hostname) &&
+    localHosts.includes(apiUrl.hostname)
+  ) {
+    apiUrl.hostname = window.location.hostname;
+  }
+
+  return apiUrl.href.replace(/\/$/, '');
+})();
+const legacySessionKey = 'editorial-desk-session';
 
 async function request(path, options = {}) {
   let response;
@@ -22,9 +36,7 @@ async function request(path, options = {}) {
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(data.message || `Request failed (${response.status})`);
-    error.status = response.status;
-    throw error;
+    throw new Error(data.message || `Request failed (${response.status})`);
   }
   return data;
 }
@@ -227,10 +239,16 @@ function AuthorDashboard() {
           <div><p className="eyebrow">YOUR WORKSPACE</p><h2>Your stories <span className="count">{contents.length}</span></h2></div>
         </div>
         <div className="status-summary" aria-label="Story counts by status">
-          {['DRAFT', 'SUBMITTED', 'PUBLISHED'].map((status) => (
+          {['DRAFT', 'SUBMITTED', 'PUBLISHED', 'REJECTED'].map((status) => (
             <div className="status-total" key={status}>
               <strong>{contents.filter((content) => content.status === status).length}</strong>
-              <span>{status === 'SUBMITTED' ? 'In review' : status.toLowerCase()}</span>
+              <span>
+                {status === 'SUBMITTED'
+                  ? 'In review'
+                  : status === 'REJECTED'
+                    ? 'Changes requested'
+                    : status.toLowerCase()}
+              </span>
             </div>
           ))}
         </div>
@@ -345,13 +363,13 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    localStorage.removeItem(sessionKey);
-    request('/api/auth/me')
+    localStorage.removeItem(legacySessionKey);
+    request('/api/auth/session')
       .then(({ user }) => {
-        if (active) setSession({ user });
+        if (active && user) setSession({ user });
       })
       .catch((error) => {
-        if (active && error.status !== 401) setSessionError(error.message);
+        if (active) setSessionError(error.message);
       })
       .finally(() => {
         if (active) setSessionLoading(false);
