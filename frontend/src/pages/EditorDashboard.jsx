@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { request } from './api.js';
-import Status from './Status.jsx';
+import { request } from '../api/request.js';
+import Status from '../components/Status.jsx';
 
 export default function EditorDashboard() {
   const [contents, setContents] = useState([]);

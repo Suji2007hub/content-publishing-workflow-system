@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { request } from './api.js';
+import { request } from '../api/request.js';
 
 export default function AuthScreen({ onLogin, initialError }) {
   const [registering, setRegistering] = useState(false);

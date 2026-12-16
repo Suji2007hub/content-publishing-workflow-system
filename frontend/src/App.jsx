@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { request } from './api.js';
-import AuthScreen from './AuthScreen.jsx';
-import AuthorDashboard from './AuthorDashboard.jsx';
-import EditorDashboard from './EditorDashboard.jsx';
+import { request } from './api/request.js';
+import AppFooter from './components/AppFooter.jsx';
+import AppHeader from './components/AppHeader.jsx';
+import Loading from './components/Loading.jsx';
+import WelcomeSection from './components/WelcomeSection.jsx';
+import AuthScreen from './pages/AuthScreen.jsx';
+import AuthorDashboard from './pages/AuthorDashboard.jsx';
+import EditorDashboard from './pages/EditorDashboard.jsx';
 
 const legacySessionKey = 'editorial-desk-session';
 
@@ -43,37 +47,19 @@ export default function App() {
   }
 
   if (sessionLoading) {
-    return <main className="auth-layout"><section className="auth-panel"><p className="muted">Checking your session…</p></section></main>;
+    return <Loading />;
   }
   if (!session) {
     return <AuthScreen onLogin={login} initialError={sessionError} />;
   }
-  const today = new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
 
   return (
     <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="#" aria-label="Editorial Desk home"><span className="brand-mark small">ED<span>.</span></span><span>Editorial Desk</span></a>
-        <div className="account">
-          <div className="avatar">{session.user.name.charAt(0).toUpperCase()}</div>
-          <div className="account-copy"><strong>{session.user.name}</strong><span>{session.user.role.toLowerCase()}</span></div>
-          <button className="signout" onClick={logout}>Sign out</button>
-        </div>
-      </header>
+      <AppHeader user={session.user} onLogout={logout} />
       {logoutError && <p className="form-error" role="alert">{logoutError}</p>}
-      <section className="welcome">
-        <div>
-          <p className="eyebrow">{today.toUpperCase()} <span className="welcome-divider">/</span> {session.user.role} WORKSPACE</p>
-          <h1>{session.user.role === 'EDITOR' ? 'The review desk' : 'The writing desk'}</h1>
-          <p>{session.user.role === 'EDITOR' ? 'Work through the queue in submission order. Every decision is recorded.' : 'Keep drafts moving. Published stories are locked as the final record.'}</p>
-        </div>
-        <div className="welcome-index" aria-hidden="true">
-          <span>{session.user.role === 'EDITOR' ? '02' : '01'}</span>
-          <small>{session.user.role === 'EDITOR' ? 'REVIEW' : 'WRITE'}</small>
-        </div>
-      </section>
+      <WelcomeSection role={session.user.role} />
       {session.user.role === 'AUTHOR' ? <AuthorDashboard /> : <EditorDashboard />}
-      <footer className="footer"><span>EDITORIAL DESK</span><span>Thoughtful work, thoughtfully published.</span></footer>
+      <AppFooter />
     </main>
   );
 }
